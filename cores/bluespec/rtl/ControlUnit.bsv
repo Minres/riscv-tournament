@@ -28,14 +28,11 @@ module mkControlUnit(ControlUnit);
     function PCSrc decPCSrc(Opcode op, Bit#(3) func3);
         if (op == JType || op == JALR) return Jump;
         else if (op == BType)
-            case (func3)
-                'b000: return BranchZero;
-                'b001: return BranchNonZero;
-                'b100: return BranchLess;
-                'b101: return BranchGreaterEqual;
-                'b110: return BranchLess;
-                'b111: return BranchGreaterEqual;
-            endcase
+            if (func3[2] == 1)
+                return func3[0] == 0 ? BranchLess : BranchGreaterEqual;
+            else if (func3[1] == 0)
+                return func3[0] == 0 ? BranchZero : BranchNonZero;
+            else return BranchGreaterEqual;
         else return None; 
     endfunction
 
@@ -59,21 +56,15 @@ module mkControlUnit(ControlUnit);
     endfunction
 
     function AluOP decAluOP(Opcode op, Bit#(3) func3, Bit#(1) func75);
-        case (op)
-            RType: return decAluOPIRType(func3, func75, op == RType);
-            IType: return decAluOPIRType(func3, func75, op == RType);
-            BType: begin
-                case (func3)
-                    'b000: return Sub;
-                    'b001: return Sub;
-                    'b100: return LT;
-                    'b101: return LT;
-                    'b110: return LTU;
-                    'b111: return LTU;
-                endcase
-            end
-            default return Add;
-        endcase
+        if (op == RType || op == IType)
+            return decAluOPIRType(func3, func75, op == RType);
+        else if (op == BType) begin
+            if (func3[2] == 1)
+                return func3[1] == 0 ? LT : LTU;
+            else if (func3[1] == 0)
+                return Sub;
+            else return LTU;
+        end else return Add;
     endfunction
 
     method Tuple2#(ExecuteCtrl, ImmSrc) handle(Opcode op, Bit#(3) func3, Bit#(1) func75);

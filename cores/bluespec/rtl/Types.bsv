@@ -110,15 +110,15 @@ typedef struct {
 
 typedef struct {
     WritebackCtrl ctrl;
-    Bit#(WIDTH) aluResult;
-    Bit#(WIDTH) readData;
+    Bit#(WIDTH) result;
     Bit#(REGW) rd;
-    Bit#(WIDTH) pcTarget;
-    Bit#(WIDTH) pcPlus4;
 } WritebackInfo deriving (Bits,Eq,FShow);
 
 typedef struct {
     MemoryCtrl ctrl;
+    Bit#(TAdd#(TLog#(DMEM_SIZE), 1)) memAddress;
+    Bool dmemSelect;
+    Bool gpioSelect;
     Bit#(WIDTH) aluResult;
     Bit#(WIDTH) writeData;
     Bit#(REGW) rd;
@@ -135,13 +135,13 @@ typedef struct {
     Bit#(REGW) rs1;
     Bit#(REGW) rs2;
     Bit#(WIDTH) immExt;
-    Bit#(WIDTH) pcPlus4;
+    Bool pcPlus4Valid;
 } ExecuteInfo deriving (Bits, Eq,FShow);
 
 typedef struct {
     Bit#(WIDTH) instr;
     Bit#(WIDTH) pc;
-    Bit#(WIDTH) pcPlus4;
+    Bool pcPlus4Valid;
 } DecodeInfo deriving (Bits, Eq,FShow);
 
 endpackage
