@@ -104,7 +104,7 @@ module mkRV32I_PLH#(parameter String imem_file, parameter String dmem_file)(RV32
         reg_decode <= DecodeInfo {
             instr: instr,
             pc: reg_PC,
-            pcPlus4: reg_PC + 4
+            pcPlus4Valid: True
         };
 
         logF.log(INFO, $format("Fetching instruction from address 0x%x: 0x%x", reg_PC, instr));
@@ -146,7 +146,7 @@ module mkRV32I_PLH#(parameter String imem_file, parameter String dmem_file)(RV32
             rs1: instr.rs1,
             rs2: instr.rs2,
             pc: info.pc,
-            pcPlus4: info.pcPlus4,
+            pcPlus4Valid: info.pcPlus4Valid,
             immExt: imm
         };
     endrule
@@ -189,6 +189,7 @@ module mkRV32I_PLH#(parameter String imem_file, parameter String dmem_file)(RV32
         logE.log(TRACE, $format("pcTargetBase 0x%x", pcTarget));
 
         pcTarget = pcTarget + info.immExt;
+        if (info.ctrl.pcTargetSel == Jalr) pcTarget = pcTarget & 32'hfffffffe;
 
         logE.log(TRACE, $format("pcTarget 0x%x", pcTarget));
 
@@ -202,13 +203,20 @@ module mkRV32I_PLH#(parameter String imem_file, parameter String dmem_file)(RV32
             updatePC <= pcTarget;
         end
 
+        Bit#(TLog#(DMEM_SIZE)) dataAddress = truncate(result.result[31:2]);
+        Bit#(TLog#(DMEM_SIZE)) gpioAddress = zeroExtend({result.result[3:2], result.result[7:2]});
+        Bool isGPIO = result.result[31:28] == 4'h2;
+        Bit#(TAdd#(TLog#(DMEM_SIZE), 1)) memAddress = isGPIO ? {1'b1, gpioAddress} : {1'b0, dataAddress};
         reg_memory <= MemoryInfo {
             ctrl: info.ctrl.m,
+            memAddress: memAddress,
+            dmemSelect: result.result[31:28] == 4'h1,
+            gpioSelect: isGPIO,
             aluResult: result.result,
             writeData: opB,
             rd: info.rd,
             pcTarget: pcTarget,
-            pcPlus4: info.pcPlus4
+            pcPlus4: info.pc + (info.pcPlus4Valid ? 4 : 0)
         };
     endrule
 
@@ -219,16 +227,28 @@ module mkRV32I_PLH#(parameter String imem_file, parameter String dmem_file)(RV32
         logM.log(INFO, fshow(info));
         let wData = (info.ctrl.memWrite) ? tagged Valid info.writeData : tagged Invalid;
         logM.log(DEBUG, $format("WriteData ", fshow(wData)));
-        let rData <- memory_router.access(info.aluResult, info.ctrl.wb.memSel, wData);
+        let rData <- memory_router.access(info.aluResult, info.memAddress, info.dmemSelect, info.gpioSelect, info.ctrl.wb.memSel, wData);
         logM.log(DEBUG, $format("ReadData 0x%x", rData));
+
+        let dataSgnExt = case(info.ctrl.wb.memSel)
+            Byte: signExtend(rData[7:0]);
+            Halfword: signExtend(rData[15:0]);
+            Word: rData;
+        endcase;
+
+        logM.log(TRACE, $format("DataSgnExt 0x%x", dataSgnExt));
+
+        let result = case(info.ctrl.wb.resultSrc)
+            ALU: info.aluResult;
+            Mem: ((info.ctrl.wb.signExtEn) ? dataSgnExt : rData);
+            PCPlus4: info.pcPlus4;
+            PCTarget: info.pcTarget;
+        endcase;
 
         reg_writeback <= WritebackInfo {
             ctrl: info.ctrl.wb,
-            aluResult: info.aluResult,
-            readData: rData,
-            rd: info.rd,
-            pcTarget: info.pcTarget,
-            pcPlus4: info.pcPlus4
+            result: result,
+            rd: info.rd
         };
 
         aluResultM <= info.aluResult;
@@ -244,20 +264,7 @@ module mkRV32I_PLH#(parameter String imem_file, parameter String dmem_file)(RV32
     rule writeback if (active);
         let info = reg_writeback;
         logW.log(INFO, fshow(info));
-        let dataSgnExt = case(info.ctrl.memSel)
-            Byte: signExtend(info.readData[7:0]);
-            Halfword: signExtend(info.readData[15:0]);
-            Word: info.readData;
-        endcase;
-
-        logW.log(TRACE, $format("DataSgnExt 0x%x", dataSgnExt));
-
-        let result = case(info.ctrl.resultSrc)
-            ALU: info.aluResult;
-            Mem: ((info.ctrl.signExtEn) ? dataSgnExt : info.readData);
-            PCPlus4: info.pcPlus4;
-            PCTarget: info.pcTarget;
-        endcase;
+        let result = info.result;
 
         logW.log(DEBUG, $format("Result 0x%x", result));
         

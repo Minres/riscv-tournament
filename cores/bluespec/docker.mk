@@ -27,6 +27,10 @@ EXTRA_FLAGS+=-show-schedule -D "BSV_TIMESCALE=1ns/1ps" -aggressive-conditions +R
 #EXTRA_FLAGS+=-keep-inlined-boundaries
 EXTRA_FLAGS+=-opt-undetermined-vals
 EXTRA_FLAGS+=-keep-fires 
+EXTRA_FLAGS+=-vsearch $(SRCDIR):+
+ifneq ($(SIM_TYPE),VERILOG)
+EXTRA_FLAGS+=-D MERGED_BLUESIM
+endif
 #EXTRA_FLAGS+=-remove-dollar
 #EXTRA_FLAGS+=-remove-empty-rules
 #EXTRA_FLAGS+=-remove-false-rules
@@ -73,3 +77,4 @@ include $(BSV_TOOLS)/scripts/rules.mk
 
 prep_synth: compile_top
 	cp -r $(BSVDIR)/Verilog $(BUILDDIR)/bsvVerilog
+	cp $(SRCDIR)/RegFileLoad.v $(BUILDDIR)/bsvVerilog/
