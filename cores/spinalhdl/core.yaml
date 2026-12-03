@@ -1,0 +1,10 @@
+name: spinalhdl
+hdl: SpinalHDL
+top_module: core_top
+description: Short description of your implementation
+architecture: plh
+isa: rv32i
+simulator: spinal
+riscof_dmem_size: 65540
+synth_target: gatemate_eval
+synth_device: CCGM1A1
